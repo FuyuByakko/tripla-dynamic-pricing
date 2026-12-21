@@ -53,7 +53,7 @@ The project scaffold is a minimal Ruby on Rails application with a `/api/v1/pric
 
 The provided `Dockerfile` builds a container with all necessary dependencies. Your local code is mounted directly into the container, so any changes you make on your machine will be reflected immediately. Your application will need to communicate with the external pricing model, which also runs in its own Docker container.
 
-### Quick Start Guide
+## Quick Start Guide
 
 Here is a list of common commands for building, running, and interacting with the Dockerized environment.
 
@@ -63,11 +63,7 @@ Here is a list of common commands for building, running, and interacting with th
 # Build and run the Docker compose
 docker compose up -d --build
 
-# --- 2. Test The Endpoint ---
-# Send a sample request to your running service
-curl 'http://localhost:3000/api/v1/pricing?period=Summer&hotel=FloatingPointResort&room=SingletonRoom'
-
-# --- 3. Run Tests ---
+# --- 2. Run Tests ---
 # Run the full test suite
 docker compose exec interview-dev ./bin/rails test
 
@@ -78,5 +74,33 @@ docker compose exec interview-dev ./bin/rails test test/controllers/pricing_cont
 docker compose exec interview-dev ./bin/rails test test/controllers/pricing_controller_test.rb -n test_should_get_pricing_with_all_parameters
 ```
 
+### Testing API work
 
-Good luck, and we look forward to seeing what you build\!
+All `/api/v1` endpoints require an API key, sent as a Bearer token.
+Requests without a valid key get `401 {"error": "Missing or invalid API key"}`.
+
+**Review key:** `52a6a629f59e8e4ab57e47386d223b9f6bc811962860e66c5bee6263542523ef`
+This key exists only for local review of this assignment and is not used anywhere else.
+
+```bash
+# --- Test The Endpoint ---
+# Send a sample request to your running service
+curl -H "Authorization: Bearer <your-key>" \
+  'http://localhost:3000/api/v1/pricing?period=Summer&hotel=FloatingPointResort&room=SingletonRoom'
+```
+
+## Design
+
+### Authentication
+
+**How keys are stored:** the app never stores keys, only their SHA-256 hashes, in the
+`API_KEY_DIGESTS` environment variable (comma separated, see `docker-compose.yml`).
+Several hashes can be active at once, so a key can be replaced without downtime.
+In production, a secrets manager would provide `API_KEY_DIGESTS`.
+
+To create a new key and its hash:
+
+```bash
+KEY=$(openssl rand -hex 32)
+printf %s "$KEY" | sha256sum   # use the 64 characters, without the trailing " -"
+```

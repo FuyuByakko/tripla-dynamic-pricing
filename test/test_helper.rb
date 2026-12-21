@@ -12,3 +12,18 @@ class ActiveSupport::TestCase
 
   # Add more helper methods to be used by all tests here...
 end
+
+class ActionDispatch::IntegrationTest
+  TEST_API_KEY = "52a6a629f59e8e4ab57e47386d223b9f6bc811962860e66c5bee6263542523ef".freeze
+
+  setup do
+    @original_digests = Rails.configuration.x.api_key_digests
+    Rails.configuration.x.api_key_digests = [ Digest::SHA256.hexdigest(TEST_API_KEY) ]
+  end
+
+  teardown { Rails.configuration.x.api_key_digests = @original_digests }
+
+  def auth_headers(key = TEST_API_KEY)
+    { "Authorization" => "Bearer #{key}" }
+  end
+end

@@ -334,8 +334,9 @@ While somewhat arbitrary, with some testing, we can determine the usual response
 ### Access to this API service
 
 The external rate API is protected by a API key, and potentially could also be protected by security rules if deployed within the same cloud instance as this application.
-However, based on the requests, this application itself could be servicing multiple different public clients. Meaning the current setup of anyone can access and call the service is also a hazard.
+However, based on the requests, this application itself could be servicing multiple different public clients. Meaning the current setup of "anyone can access and call the service" is also a hazard.
 Ideally we could setup client ID whitelists, or additional protective infrastructure.
+The assumption we are making here is that the callers of this service are apps or services that can set an API token securely.
 
 > [!TIP]
 > *Decision:*
@@ -380,7 +381,8 @@ For the AI & Data Science team:
 - Does the API cancel processing when the client disconnects or times out?
 
 To the consumers of our service:
-- do we have any initial statistics about request distributions by time, parameters, clients etc
+- do we have any initial statistics about request distributions by time, parameters, clients etc?
+- what kind of clients (apps, browsers, etc) are going to calling our service?
 
 ## Future improvements:
 
@@ -398,4 +400,4 @@ To the consumers of our service:
 
 - Setup rate limiting to the service to prevent request floods
 
-- Expand API key setup - per-client keys in a database with names, revocation and per-client rate limits
+- Expand API key setup - per-client keys (potentially in a database with names), revocation and per-client rate limits. Support for secure direct browser requests (JWT Tokens etc) if such a need is determined.

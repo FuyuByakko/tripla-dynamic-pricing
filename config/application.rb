@@ -40,5 +40,9 @@ module Interview
     # Middleware like session, flash, cookies can be added back manually.
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
+
+    # Setup SHA-256 digests of accepted API keys, comma separated (see ApiKeyAuthentication).
+    # Empty means every request is rejected, which is the safe default.
+    config.x.api_key_digests = ENV.fetch("API_KEY_DIGESTS", "").split(",").map(&:strip).reject(&:empty?)
   end
 end

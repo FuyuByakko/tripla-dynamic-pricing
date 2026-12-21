@@ -12,5 +12,7 @@ services:
       - .:/rails
     environment:
       - RATE_API_URL=http://rate-api:8080
+      # SHA-256 digest of the demo API key (see README).
+      - API_KEY_DIGESTS=2fd20168201b7417fab9e47cd2089a0a2305eae9ec20fd24bd93f9cdd38e8ba8
     depends_on:
       - rate-api
