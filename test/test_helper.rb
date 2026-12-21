@@ -1,15 +1,21 @@
 ENV["RAILS_ENV"] ||= "test"
+# Use separate Redis database for testing and flush it before each test
+ENV["REDIS_URL"] = ENV.fetch("TEST_REDIS_URL", "redis://redis:6379/15")
+
 require_relative "../config/environment"
+abort "Tests must run with RAILS_ENV=test (got #{Rails.env})." unless Rails.env.test?
 require "rails/test_help"
 require "minitest/mock"
 
 class ActiveSupport::TestCase
-  # Run tests in parallel with specified workers
+  # Tests share one Redis instance, so they must not run in parallel.
   parallelize(workers: 1)
 
   # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
   fixtures :all
 
+  # Flush the Redis DB before each test 
+  setup { RedisConnection.client.flushdb }
   # Add more helper methods to be used by all tests here...
 end
 

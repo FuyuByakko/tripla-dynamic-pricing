@@ -104,3 +104,14 @@ To create a new key and its hash:
 KEY=$(openssl rand -hex 32)
 printf %s "$KEY" | sha256sum   # use the 64 characters, without the trailing " -"
 ```
+
+### Redis
+
+We decided to use Redis as the caching service.
+As part of the setup, we are creating a connection pool. As per our assumption as to the request distribution (see NOTES_AND_DESIGN.md -> Cache Refresh Strategy -> Assumption), we could reach ~75 requests a minute, so a single connection could be fast enough. But if Redis hangs, requests queue behind each other and every user waits longer. With a pool, each request waits at most 1 second (our set timeout + redic-rb's automatic reconnect) for its 503.
+
+We also use the redis gem (client) directly, instead of `Rails.cache` with `:redis_cache_store`. Main reasons being:
+
+- `Rails.cache` hides Redis errors by default. A fail returns `nil`, looking exactly like a cache miss.
+- The scheduled refresher we have planned needs to set a lock (`SET NX`), which is not a cache operation. This means we woudl require the raw Redis client either way.
+- `Rails.cache` converts to a relative `expires_in` from the insert time, whereas we are aiming at setting "request time + 5 minutes" directly.
