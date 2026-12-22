@@ -61,7 +61,7 @@ Considering the required >90% reduction in request volume to the model, we will 
 ]
 ```
 
-*Error Response 1*
+*Error Response 1* (Status 200) - Note Success status, but error content
 
 ```
 {
@@ -70,7 +70,7 @@ Considering the required >90% reduction in request volume to the model, we will 
 }
 ```
 
-*Error Response 2*
+*Error Response 2* (Status: 500)
 
 ```
 {
@@ -78,11 +78,19 @@ Considering the required >90% reduction in request volume to the model, we will 
 }
 ```
 
-*Error Response 3 - API token limit exceeded*
+*Error Response 3 - API token limit exceeded* (Status: 429)
 
 ```
 {
   "error": "Rate limit exceeded (1000/day)"
+}
+```
+
+*Error Response 4 - API token not provided/wrong* (Status: 401)
+
+```
+{
+  "error": "Unauthorized"
 }
 ```
 </details>
@@ -147,6 +155,7 @@ Considering the required >90% reduction in request volume to the model, we will 
 </details>
 The absolute majority of requests get a response within miliseconds. Realistically, a model working with live data would take at least a couple seconds, so the considerations below will always keep that in mind.
 Also managed to get a request that did not provide a response taht took 2 minutes to complete (aka potential timeout).
+All the rate results have been integer, so we will assume that is always the case for the purpose of this excercise.
 
 Tested:
 - calls with a single param
@@ -379,6 +388,7 @@ For the AI & Data Science team:
   - actual maximum limitations if any
 - do failed requests counts towards the API usage
 - Does the API cancel processing when the client disconnects or times out?
+- Do we have options where we receive rates wwith decimal values?
 
 To the consumers of our service:
 - do we have any initial statistics about request distributions by time, parameters, clients etc?
@@ -401,3 +411,5 @@ To the consumers of our service:
 - Setup rate limiting to the service to prevent request floods
 
 - Expand API key setup - per-client keys (potentially in a database with names), revocation and per-client rate limits. Support for secure direct browser requests (JWT Tokens etc) if such a need is determined.
+
+- Update the rate service and validations to support decimal rates if such a need arises.
