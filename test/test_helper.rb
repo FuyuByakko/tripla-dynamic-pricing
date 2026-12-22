@@ -1,11 +1,15 @@
 ENV["RAILS_ENV"] ||= "test"
 # Use separate Redis database for testing and flush it before each test
 ENV["REDIS_URL"] = ENV.fetch("TEST_REDIS_URL", "redis://redis:6379/15")
+# Never call the real RATE API - every HTTP call in tests is stubbed with WebMock.
+ENV["RATE_API_URL"] = "http://rate-api.test"
+ENV["RATE_API_TOKEN"] = "test-token"
 
 require_relative "../config/environment"
 abort "Tests must run with RAILS_ENV=test (got #{Rails.env})." unless Rails.env.test?
 require "rails/test_help"
 require "minitest/mock"
+require "webmock/minitest"
 
 class ActiveSupport::TestCase
   # Tests share one Redis instance, so they must not run in parallel.
