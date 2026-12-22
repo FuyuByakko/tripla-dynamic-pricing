@@ -1,6 +1,7 @@
 # The parameter values supported by the pricing model.
 # Shared by request validation (controller) and the batch refresher.
-module RateCatalog
+module PricingOptions
+  # Setup the supported options for each possible input
   PERIODS = %w[Summer Autumn Winter Spring].freeze
   HOTELS = %w[FloatingPointResort GitawayHotel RecursionRetreat].freeze
   ROOMS = %w[SingletonRoom BooleanTwin RestfulKing].freeze

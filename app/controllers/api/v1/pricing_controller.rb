@@ -25,16 +25,16 @@ class Api::V1::PricingController < ApplicationController
     end
     
     # Validate parameter values. Only exact catalog values pass, so nothing a client writes ever reaches Redis keys or the model.
-    unless RateCatalog::PERIODS.include?(params[:period])
-      return render json: { error: "Invalid period. Must be one of: #{RateCatalog::PERIODS.join(', ')}" }, status: :bad_request
+    unless PricingOptions::PERIODS.include?(params[:period])
+      return render json: { error: "Invalid period. Must be one of: #{PricingOptions::PERIODS.join(', ')}" }, status: :bad_request
     end
 
-    unless RateCatalog::HOTELS.include?(params[:hotel])
-      return render json: { error: "Invalid hotel. Must be one of: #{RateCatalog::HOTELS.join(', ')}" }, status: :bad_request
+    unless PricingOptions::HOTELS.include?(params[:hotel])
+      return render json: { error: "Invalid hotel. Must be one of: #{PricingOptions::HOTELS.join(', ')}" }, status: :bad_request
     end
 
-    unless RateCatalog::ROOMS.include?(params[:room])
-      return render json: { error: "Invalid room. Must be one of: #{RateCatalog::ROOMS.join(', ')}" }, status: :bad_request
+    unless PricingOptions::ROOMS.include?(params[:room])
+      return render json: { error: "Invalid room. Must be one of: #{PricingOptions::ROOMS.join(', ')}" }, status: :bad_request
     end
   end
 end
