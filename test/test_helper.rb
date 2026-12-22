@@ -16,7 +16,11 @@ class ActiveSupport::TestCase
 
   # Flush the Redis DB before each test 
   setup { RedisConnection.client.flushdb }
-  # Add more helper methods to be used by all tests here...
+
+  # Helper methods
+  def store_rate(rate:, period: "Summer", hotel: "FloatingPointResort", room: "SingletonRoom", fetched_at: Time.current)
+    RateStore.new.write_all([ { period:, hotel:, room:, rate: } ], fetched_at:)
+  end
 end
 
 class ActionDispatch::IntegrationTest
