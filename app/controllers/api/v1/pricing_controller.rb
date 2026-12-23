@@ -1,4 +1,7 @@
 class Api::V1::PricingController < ApplicationController
+  # Tells clients to retry after 20s after a 503.
+  # Refresh retries start within seconds, so a short wait is usually enough.
+  RETRY_AFTER_SECONDS = 20
 
   before_action :validate_params
 
@@ -12,7 +15,9 @@ class Api::V1::PricingController < ApplicationController
     if service.valid?
       render json: { rate: service.result }
     else
-      render json: { error: service.errors.join(', ') }, status: :bad_request
+      # Respond with a 503 as service unavailable and a user/client aimed service error message
+      response.set_header("Retry-After", RETRY_AFTER_SECONDS.to_s)
+      render json: { error: service.errors.join(", ") }, status: :service_unavailable
     end
   end
 
@@ -23,8 +28,8 @@ class Api::V1::PricingController < ApplicationController
     unless params[:period].present? && params[:hotel].present? && params[:room].present?
       return render json: { error: "Missing required parameters: period, hotel, room" }, status: :bad_request
     end
-    
-    # Validate parameter values. Only exact catalog values pass, so nothing a client writes ever reaches Redis keys or the model.
+
+    # Validate parameter values. Only exact option values pass, so nothing a client writes ever reaches Redis keys or the external rate api.
     unless PricingOptions::PERIODS.include?(params[:period])
       return render json: { error: "Invalid period. Must be one of: #{PricingOptions::PERIODS.join(', ')}" }, status: :bad_request
     end
