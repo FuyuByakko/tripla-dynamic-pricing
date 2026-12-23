@@ -389,6 +389,7 @@ For the AI & Data Science team:
 - do failed requests counts towards the API usage
 - Does the API cancel processing when the client disconnects or times out?
 - Do we have options where we receive rates wwith decimal values?
+- What time does the Token actually reset?
 
 To the consumers of our service:
 - do we have any initial statistics about request distributions by time, parameters, clients etc?

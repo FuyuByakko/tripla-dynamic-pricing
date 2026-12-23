@@ -7,7 +7,8 @@ FROM ruby:$RUBY_VERSION-alpine
 # Rails app lives here
 WORKDIR /rails
 
-# Set development environment
+# Default to development environment for dev
+# Deploy with RAILS_ENV=production and a SECRET_KEY_BASE
 ENV RAILS_ENV="development" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT=""
