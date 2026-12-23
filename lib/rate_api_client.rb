@@ -19,20 +19,6 @@ class RateApiClient
   # Setup consts
   OPEN_TIMEOUT_SECONDS = 2 #timeout for connection establishment
 
-  # Keep the old method for now since it is setup in the controller
-  def self.get_rate(period:, hotel:, room:)
-    params = {
-      attributes: [
-        {
-          period: period,
-          hotel: hotel,
-          room: room
-        }
-      ]
-    }.to_json
-    self.post("/pricing", body: params)
-  end
-
   # Input:
   # - combinations: [{ period:, hotel:, room: }, ...] (primarily from the PricingOptions model)
   # - timeout: time (in seconds) to wait for the external API response once connected
