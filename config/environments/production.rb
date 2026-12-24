@@ -42,6 +42,8 @@ Rails.application.configure do
   config.force_ssl = true
 
   # Log to STDOUT by default
+  # In a container STDOUT is a pipe, which Ruby buffers - set sync to output directly
+  $stdout.sync = true
   config.logger = ActiveSupport::Logger.new(STDOUT)
     .tap  { |logger| logger.formatter = ::Logger::Formatter.new }
     .then { |logger| ActiveSupport::TaggedLogging.new(logger) }

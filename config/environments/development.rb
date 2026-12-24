@@ -30,6 +30,14 @@ Rails.application.configure do
     config.cache_store = :null_store
   end
 
+  # Setup a flag to to log not just to a file but to STDOUT as well (to appear in a container's output).
+  # Sets primarily for the refresher container (the server already logs to the console).
+  if ENV["RAILS_LOG_TO_STDOUT"].present?
+    # In a container STDOUT is a pipe, which Ruby buffers - set sync to output directly
+    $stdout.sync = true
+    config.logger = ActiveSupport::TaggedLogging.new(ActiveSupport::Logger.new($stdout))
+  end
+
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
 
