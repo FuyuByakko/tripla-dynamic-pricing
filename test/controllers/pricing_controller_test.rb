@@ -38,7 +38,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Missing or invalid API key", JSON.parse(@response.body)["error"]
     assert_match(/Bearer/, @response.headers["WWW-Authenticate"])
   end
-  
+
   test "rejects requests without a valid API key" do
     get_pricing(headers: auth_headers("wrong-key"))
 

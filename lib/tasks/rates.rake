@@ -7,7 +7,7 @@ namespace :rates do
 
     # Coordinator tries a window every tick_window seconds.
     # The shorter, the sooner a retry starts retry starts about 2 seconds after a failure.
-    # However, the lock/status check frequency also increases. 
+    # However, the lock/status check frequency also increases.
     tick_window = 2
     # In case of an unexpected error(like Redis being down temporarily) wait for longer.
     error_pause_seconds = 5

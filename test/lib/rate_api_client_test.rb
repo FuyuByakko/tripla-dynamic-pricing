@@ -29,7 +29,7 @@ class RateApiClientTest < ActiveSupport::TestCase
   test "raises Unauthorized when the model rejects our token" do
     [ 401, 403 ].each do |status|
       setup_req_res_stub(status:, body: { error: "Unauthorized" }.to_json)
-      
+
       error = assert_raises(RateApiClient::Unauthorized) { RateApiClient.fetch_rates(COMBINATIONS, timeout: 15) }
       assert_equal "External pricing API token rejected - Unauthorized (#{status})", error.message
     end

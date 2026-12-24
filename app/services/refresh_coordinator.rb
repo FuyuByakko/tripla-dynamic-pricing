@@ -3,7 +3,7 @@
 # even across any number of refresher processes.
 #
 # Based on documented assumptions and decisions:
-# 
+#
 # Refreshes are attempted every 4 minutes (aka we split time into 4-minute slots).
 # In each slot:
 #   * at most 3 attempts are possibe:
@@ -15,7 +15,6 @@
 #
 # All progress lives in Redis, so a crashed or restarted Coordinator process carries with the attempts left
 class RefreshCoordinator
-
   # Setup refresh Interval and daily retry limit
   INTERVAL = 4.minutes.to_i
   DAILY_RETRY_LIMIT = 600 # 1000 API request limit - 360 regular refreshes (every 4 minutes) = 640 (narrowed dow to 600)
@@ -68,9 +67,9 @@ class RefreshCoordinator
   def tick(now: Time.current)
     # Generate a unique token to use for the lock - identify the process - owner of the lock!
     token = SecureRandom.uuid
-  
+
     # Attempt to set a lock (if the key does not exist)
-    # If a differenct process already has a lock on the current refresh time slot - do nothing 
+    # If a differenct process already has a lock on the current refresh time slot - do nothing
     # If an attempt to refresh is needed, the lock is extended
     return :busy unless @redis.set(LOCK_KEY, token, nx: true, ex: DECIDING_LOCK_SECONDS)
 
@@ -100,7 +99,7 @@ class RefreshCoordinator
     # Check the current slot status, and close it with a corresponding status if we used up all the attempts
     # Check refresh attempts for the individual slot (3 total: 1 regular + 2 retries)
     return complete_slot(slot, :attempts_exhausted) if attempt_nr > ATTEMPT_TIMEOUTS.size
-    
+
     # Select the timeout for the APi request corresponding to the attempt nr
     timeout = ATTEMPT_TIMEOUTS[attempt_nr - 1]
 
@@ -111,7 +110,7 @@ class RefreshCoordinator
 
     # Check the retry against the total Retry budget (attempt > 1 to ensure that we only check retries, and not the first regular attempt)
     return complete_slot(slot, :retry_limit_reached) if attempt_nr > 1 && !use_retry_from_budget
-    
+
     # At this point we know that a refresh attempt can be done
 
     # Increment the attempt nr in Redis, so a crash mid-call still counts. Set expiration
@@ -147,7 +146,7 @@ class RefreshCoordinator
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     result = @refresher.call(timeout:)
     duration_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
-    
+
     # Log the attempt result
     log_level = result.status == :success ? :info : :warn
     StructuredLog.public_send(

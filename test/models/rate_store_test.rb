@@ -8,7 +8,7 @@ class RateStoreTest < ActiveSupport::TestCase
   test "writes a single rate under its own key, with the request time" do
     sent_at = Time.current
     rates_list = [
-      { period: "Summer", hotel: "FloatingPointResort", room: "SingletonRoom", rate: 100 },
+      { period: "Summer", hotel: "FloatingPointResort", room: "SingletonRoom", rate: 100 }
     ]
     @store.write_all(rates_list, fetched_at: Time.current)
 
@@ -49,7 +49,7 @@ class RateStoreTest < ActiveSupport::TestCase
     store_rate(rate: 200, fetched_at: updated_write_time)
 
     stored = @store.read(period: "Summer", hotel: "FloatingPointResort", room: "SingletonRoom")
-    expected_validity = updated_write_time + 5.minutes 
+    expected_validity = updated_write_time + 5.minutes
     assert_equal 200, stored.value
     assert_equal expected_validity, stored.expires_at
   end

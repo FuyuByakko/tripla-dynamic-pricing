@@ -6,7 +6,6 @@
 #
 # Add the request id for better traceability.
 module StructuredLog
-
   # List of Every event the app logs, e.g. StructuredLog::Events::PRICING_LOOKUP.
   # A mistyped constant raises NameError, so typos are caught by the tests.
   module Events

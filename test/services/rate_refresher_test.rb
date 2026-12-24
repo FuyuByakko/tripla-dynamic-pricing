@@ -56,7 +56,7 @@ class RateRefresherTest < ActiveSupport::TestCase
   test "validity starts when the request is sent, not when the reply arrives" do
     sent_at = Time.current
     # mock a slow response from the external rate API (40s in the future)
-    slow_client = FakeClient.new(generate_full_rate_list, on_call: -> { travel 40.seconds }) 
+    slow_client = FakeClient.new(generate_full_rate_list, on_call: -> { travel 40.seconds })
 
     # The fake client ignores the timeout. 120 is symbolic since it matches an attempt that could wait 40s.
     RateRefresher.new(client: slow_client).call(timeout: 120)
@@ -107,8 +107,8 @@ class RateRefresherTest < ActiveSupport::TestCase
   end
 
   test "keeps the first price when the rate API repeats a combination" do
-    client_with_repeat_response = FakeClient.new([ create_rate_obj(100), create_rate_obj(200) ]) 
-    
+    client_with_repeat_response = FakeClient.new([ create_rate_obj(100), create_rate_obj(200) ])
+
     result = RateRefresher.new(client: client_with_repeat_response).call(timeout: 15)
 
     # only a single rate should have been written
@@ -130,10 +130,10 @@ class RateRefresherTest < ActiveSupport::TestCase
     assert_equal error_message, result.error
     assert_equal original_price, read_rate.value
   end
-  
+
   test "Result object raises Argument error with unknown status" do
     assert_raises(ArgumentError) { RateRefresher::Result.new(status: :sucess, stored_count: 0, error: nil) }
-    
+
     retryable = RateRefresher::STATUSES.select { |status| RateRefresher::Result.new(status:, stored_count: 0, error: nil).retryable? }
     assert_equal %i[partial failed], retryable
   end

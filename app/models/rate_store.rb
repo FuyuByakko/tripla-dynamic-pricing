@@ -25,7 +25,7 @@ class RateStore
     # The whole batch will have the same expiration time
     expires_at = request_sent_at + VALIDITY.to_i
 
-    # use a pipelined write to set all 36 entries in 1 go 
+    # use a pipelined write to set all 36 entries in 1 go
     @redis.pipelined do |pipeline|
       rates_list.each do |rate_obj|
         rate_key = get_key(**rate_obj.slice(:period, :hotel, :room))

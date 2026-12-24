@@ -18,10 +18,10 @@ class RateRefresher
     def initialize(status:, stored_count:, error:)
       # Perform a status check and rejects unknown statuses.
       raise ArgumentError, "Unknown refresh status: #{status.inspect}" unless STATUSES.include?(status)
-      
+
       super
     end
-    
+
     # Add a status check method based on the available statuses: success?, partial?
     STATUSES.each { |name| define_method(:"#{name}?") { status == name } }
 
@@ -80,7 +80,7 @@ class RateRefresher
       rate = whole_number(rate_obj["rate"])
       # Add rate to the combination if it exists and is a valid positive number(since rates cannot be negative)
       combination.merge(rate:) if requested_combinations.include?(combination) && rate&.positive?
-    # Make sure we keep only uniq combinations of period:hotel:room
+      # Make sure we keep only uniq combinations of period:hotel:room
     end.uniq { |rate| rate.except(:rate) }
   end
 

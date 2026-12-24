@@ -39,7 +39,7 @@ class Api::V1::PricingController < ApplicationController
     end
 
     unless PricingOptions::ROOMS.include?(params[:room])
-      return render json: { error: "Invalid room. Must be one of: #{PricingOptions::ROOMS.join(', ')}" }, status: :bad_request
+      render json: { error: "Invalid room. Must be one of: #{PricingOptions::ROOMS.join(', ')}" }, status: :bad_request
     end
   end
 end

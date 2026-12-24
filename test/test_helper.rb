@@ -18,7 +18,7 @@ class ActiveSupport::TestCase
   # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
   fixtures :all
 
-  # Flush the Redis DB before each test 
+  # Flush the Redis DB before each test
   setup { RedisConnection.client.flushdb }
 
   # Helper methods

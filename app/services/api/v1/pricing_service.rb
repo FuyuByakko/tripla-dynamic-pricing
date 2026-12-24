@@ -11,7 +11,7 @@ module Api::V1
 
     # Service only reads from the rate store, and the refresher keeps the store up to date.
     # User requests never call the model directly.
-    # External Rate API usage stays independent of traffic and inside the daily quota. 
+    # External Rate API usage stays independent of traffic and inside the daily quota.
     def run
       stored_rate = @store.read(period: @period, hotel: @hotel, room: @room)
 
@@ -21,7 +21,7 @@ module Api::V1
           outcome: "cache_hit",
           rate_age_seconds: stored_rate.age.round(1),
           # confirm that the 5 minute validity is never broken
-          # validity close to 0 means refreshes might be slow and how the requests fall on the 5 minute validity window 
+          # validity close to 0 means refreshes might be slow and how the requests fall on the 5 minute validity window
           valid_for_seconds: (stored_rate.expires_at - Time.current).round(1)
         )
       else

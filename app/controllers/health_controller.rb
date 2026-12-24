@@ -12,7 +12,7 @@ class HealthController < ActionController::API
     existing_rates = expected_combinations.filter_map { |combination| store.read(**combination) }
     healthy = existing_rates.size == expected_combinations.size
 
-    #If we have NO valid rates, the service will be considered unavailable
+    # If we have NO valid rates, the service will be considered unavailable
     return render status: :service_unavailable, json: { status: "down", error: "No rates available" } if existing_rates.empty?
 
     render status: :ok, json: {

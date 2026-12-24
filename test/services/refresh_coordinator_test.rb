@@ -17,7 +17,7 @@ class RefreshCoordinatorTest < ActiveSupport::TestCase
   end
 
   # Choose a fixed slot and calculate the unixtimestamp for it for the tick argument
-  DECIDED_SLOT_NR =8_000_000 
+  DECIDED_SLOT_NR =8_000_000
   SLOT_START_TIME = Time.zone.at(RefreshCoordinator::INTERVAL * DECIDED_SLOT_NR)
 
   def coordinator_tick(coordinator, at: SLOT_START_TIME)
@@ -150,7 +150,7 @@ class RefreshCoordinatorTest < ActiveSupport::TestCase
     # A Coordinator process died during attempt 2.
     # Both attempts were counted and registered in Redis expired.
     RedisConnection.client.set("rates:refresh:slot:#{DECIDED_SLOT_NR}:attempts", 2)
-  
+
     refresher = FakeRefresherService.new(:success)
     coordinator = RefreshCoordinator.new(refresher: refresher)
 

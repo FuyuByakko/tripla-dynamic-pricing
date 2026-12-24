@@ -5,7 +5,7 @@
 class RateApiClient
   include HTTParty
   headers "Content-Type" => "application/json"
-  
+
   # Setup errors for requests
   class Error < StandardError; end
   class Timeout < Error; end
@@ -17,16 +17,15 @@ class RateApiClient
   class InvalidResponse < Error; end
 
   # Setup consts
-  OPEN_TIMEOUT_SECONDS = 2 #timeout for connection establishment
+  OPEN_TIMEOUT_SECONDS = 2 # timeout for connection establishment
 
   # Input:
   # - combinations: [{ period:, hotel:, room: }, ...] (primarily from the PricingOptions model)
   # - timeout: time (in seconds) to wait for the external API response once connected
   # Returns the external API's "rates" array as-is. Validation of each entry is done in the caller.
   def self.fetch_rates(combinations, timeout:)
-  
-    req_base_uri = ENV.fetch('RATE_API_URL')
-    req_headers = { 'token' => ENV.fetch('RATE_API_TOKEN') }
+    req_base_uri = ENV.fetch("RATE_API_URL")
+    req_headers = { "token" => ENV.fetch("RATE_API_TOKEN") }
     req_body = { attributes: combinations }.to_json
 
     # Read_timeout does completely not block a slow reply (receiving small portions)
@@ -53,7 +52,7 @@ class RateApiClient
 
     # At this stage connection is established, and we get a response from the server (can still be errors)
     parse_rates_response(response)
-  
+
   rescue Net::OpenTimeout, Net::WriteTimeout, Net::ReadTimeout, ::Timeout::Error
     raise Timeout, "External pricing API did not respond within set timeout of #{timeout}s"
   rescue SocketError, SystemCallError => e
@@ -62,11 +61,11 @@ class RateApiClient
 
   def self.parse_rates_response(response)
     # Handle some known errors:
-    # - API Token missing or invalid 
-    raise Unauthorized, "External pricing API token rejected - #{error_message(response)} (#{response.code})" if response.code.in?([ 401, 403 ])    
-    # - API Token use exceeded 
+    # - API Token missing or invalid
+    raise Unauthorized, "External pricing API token rejected - #{error_message(response)} (#{response.code})" if response.code.in?([ 401, 403 ])
+    # - API Token use exceeded
     raise QuotaExceeded, error_message(response) if response.code == 429
-    # - Other known/unknow errors (intermittent issue, internal error as per examples in docs) 
+    # - Other known/unknow errors (intermittent issue, internal error as per examples in docs)
     raise Error, "External pricing API returned #{response.code}: #{error_message(response)}" unless response.success?
 
     # A 2xx reply is NOT guaranteed to be safe: the external pricing API can report errors with a 200
