@@ -5,6 +5,10 @@ ruby "3.2.6"
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem "rails", "~> 7.1.5", ">= 7.1.5.2"
 
+# ActiveSupport 7.1 calls JSON.generate with quirks_mode, which json 3 removed.
+# Drop this pin when upgrading Rails.
+gem "json", "< 3"
+
 # Use sqlite3 as the database for Active Record
 gem "sqlite3", ">= 1.4"
 
@@ -49,6 +53,5 @@ group :development do
   # Live reloading for development
   gem "listen", "~> 3.3"
 
-  gem "debug", platforms: %i[ mri windows ]
   gem "rubocop-rails-omakase", require: false
 end
