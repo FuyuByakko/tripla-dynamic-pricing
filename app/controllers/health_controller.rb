@@ -20,8 +20,7 @@ class HealthController < ActionController::API
       valid_rates_count: existing_rates.size,
       expected_rates_count: expected_combinations.size,
       oldest_rate_age_seconds: existing_rates.map(&:age).max&.round(1),
-      # To Add when refresh coordinator is in place
-    #   retries_used_today: RefreshCoordinator.new.retries_used_today
+      retries_used_today: RefreshCoordinator.new.retries_used_today
     }
   rescue Redis::BaseError
     render status: :service_unavailable, json: { status: "down", error: "Rate store unavailable" }

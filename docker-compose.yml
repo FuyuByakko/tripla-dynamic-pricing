@@ -1,9 +1,13 @@
 services:
   # We do not allow access to redis from outside of docker.
-  # Furthermore, since rates are only required for 5 seconds, we will not be setting up persistence
+  # While rates are only required for 5 minutes, so would be fine without persistence,
+  # Loosing the retry budget and slot progress we also keep in Redis, would pose an issue for daily refreshes.
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # Persist data, losing at most ~1s of writes. Persisted rates would expire even upon retrieval.
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis-data:/data
     # Setup Redis healthcheck - every 5 seconds, expect a ping shorter than 2 seconds. 5 Failures in a row mark it as unhealthy
     # The app and refresher only start once Redis is up and healthy.
     healthcheck:
@@ -28,6 +32,9 @@ services:
       # The RATE_API's public demo token, published on Docker Hub.
       # In production this comes from a secrets manager, never from this file.
       - RATE_API_TOKEN=04aa6f42aa03f220c2ae9a276cd68c62
+      # Rate API daily quota reset timezone. Defaults to JST(Same as server).
+      # Can be set separately as needed. Shared in application config.
+      # QUOTA_TIME_ZONE: UTC
       - REDIS_URL=redis://redis:6379/0
       # SHA-256 digest of the demo API key (see README).
       - API_KEY_DIGESTS=2fd20168201b7417fab9e47cd2089a0a2305eae9ec20fd24bd93f9cdd38e8ba8
@@ -37,3 +44,6 @@ services:
         condition: service_healthy
       rate-api:
         condition: service_started
+
+volumes:
+  redis-data:

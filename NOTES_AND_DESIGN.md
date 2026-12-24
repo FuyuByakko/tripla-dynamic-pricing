@@ -221,9 +221,11 @@ A caching service such as Redis seems like the perfect middle ground.
 > [!TIP]
 > *Decision:*
 > For our particular requirements, we will proceed with Redis. An approach that prioritizes speed, stability, innate support for data expiration and ability to support multiple instances of the app should rollover, or horizontal scaling prove necessary.
+> Addition: To make sure that the Refresh Coordinator still has track of the total retries even in case of a Redis instance crash, we will enable persistance.
 >
 > *The trade-off:*
 > Redis does have the slight drawback of added complexity of introducing additional infrastructure.
+> But the speed, stability and functionality (liek automatic TTL, locks) it offers are good enough to offset the problems.
 
 ### Cache Refresh Strategy
 
@@ -368,14 +370,15 @@ Requirement: runs every 4 minutes and once on start, independent of web traffic,
 > [!TIP]
 > *Decision:*
 > Our own loop, in a separate `refresher` container using the same image as the web app.
-> This crates exactly one job, with its own retry rules and daily cap. Sidekiq's main features would go unused, as its automatic retries don't follow our timing or daily cap. Only needs Redis, which we already use.
+> This creates exactly one job, with its own retry rules and daily cap. Sidekiq's main features would go unused, as its automatic retries don't follow our timing or daily cap. Only needs Redis, which we already use.
 > A Redis lock allows only one attempt at a time, across all running instances.
 > Each pass of the loop makes one attempt. If it fails, the next pass tries again, up to 3 attempts per slot.
 > If the process is killed, the lock expires by itself and the remaining attempts continue, from the restarted process or another instance.
 >
 > *The trade-off:*
 > - One more process to monitor, with no ready-made dashboard. We log every refresh and need an alert on rate age.
-> - If the refresher process is killed mid-refresh, Docker restarts it and it refreshes immediately within the next available slot.
+> - If the refresher process is killed mid-refresh, Docker restarts it, and we need to wait for the next slot for a refresh.
+> - If the Redis instance dies, the Refresh limit would get lost without persistance. We accept this for the time being, as we would still  
 >
 > *When to reconsider:*
 > If we add more background jobs, such as analytics or the hybrid refresh, we move to Sidekiq.
@@ -389,7 +392,7 @@ For the AI & Data Science team:
 - do failed requests counts towards the API usage
 - Does the API cancel processing when the client disconnects or times out?
 - Do we have options where we receive rates wwith decimal values?
-- What time does the Token actually reset?
+- What time does the Token actually reset? (UTC/JST ?). Ideally we would want to match ur retry budget to the same reset timing.
 
 To the consumers of our service:
 - do we have any initial statistics about request distributions by time, parameters, clients etc?
@@ -414,3 +417,7 @@ To the consumers of our service:
 - Expand API key setup - per-client keys (potentially in a database with names), revocation and per-client rate limits. Support for secure direct browser requests (JWT Tokens etc) if such a need is determined.
 
 - Update the rate service and validations to support decimal rates if such a need arises.
+
+- Consider persisting Coordinator results (daily retry budgets used, running day's budget in case Redis fails).
+  This is also useful in case the Redis volume dies, and we loose the active daily retry count.
+  For such asituation an additional one-off command could be built, taking in the number of retries used, and using a method on the Refresh Coordinator to update the values.  

@@ -12,7 +12,7 @@ module StructuredLog
   module Events
     PRICING_LOOKUP = "pricing.lookup".freeze
     REFRESH_ATTEMPT = "rates.refresh_attempt".freeze
-    SLOT_GIVEN_UP = "rates.slot_given_up".freeze
+    SLOT_CLOSED = "rates.slot_closed".freeze
     REFRESHER_STARTED = "rates.refresher_started".freeze
     REFRESHER_STOPPED = "rates.refresher_stopped".freeze
     REFRESHER_ERROR = "rates.refresher_error".freeze

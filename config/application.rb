@@ -41,8 +41,17 @@ module Interview
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Set the rails server time to JST.
+    # Will appear in logs and JSON.
+    config.time_zone = "Tokyo"
+
     # Setup SHA-256 digests of accepted API keys, comma separated (see ApiKeyAuthentication).
     # Empty means every request is rejected, which is the safe default.
     config.x.api_key_digests = ENV.fetch("API_KEY_DIGESTS", "").split(",").map(&:strip).reject(&:empty?)
+
+    # Timezone to correctly set the Rate APIs refresh token reset.
+    # Defaults to the app's time zone. Checked here so a typo stops the app at boot instead of breaking every refresh.
+    config.x.quota_time_zone = ENV.fetch("QUOTA_TIME_ZONE", config.time_zone)
+    raise ArgumentError, "Unknown QUOTA_TIME_ZONE: #{config.x.quota_time_zone}" unless ActiveSupport::TimeZone[config.x.quota_time_zone]
   end
 end
