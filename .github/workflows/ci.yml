@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the app image
+        run: docker compose build interview-dev
+
+      # Same commands as in the README; Redis starts as a compose service
+      - name: Run tests
+        run: docker compose run --rm -T interview-dev ./bin/rails test
+
+      - name: Run linter
+        run: docker compose run --rm -T interview-dev bundle exec rubocop
