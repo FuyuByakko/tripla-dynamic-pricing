@@ -18,6 +18,15 @@ Clients ask for the price of one room (`period`, `hotel`, `room`). Prices come f
 - The model's quota resets at midnight in `QUOTA_TIME_ZONE` (default: the app's zone, JST). The real reset time is still to be confirmed.
 - A call we gave up on (timeout) still counts against the model's quota.
 
+### TLDR: How the requirements are met
+
+| Requirement | How | Details |
+|---|---|---|
+| Rate never older than 5 min | Validity counts from when the request was sent; keys expire at a fixed time (EXAT) and every read re-checks it | [D3](docs/DESIGN.md#d3-freshness-validity-counts-from-when-the-request-was-sent) |
+| 10,000+ requests/day, 1 token | Requests are served only from Redis; one batch call every 4 min = 360 calls/day (max 960 with retries), whatever the traffic | [D1](docs/DESIGN.md#d1-never-call-the-model-on-the-request-path), [D2](docs/DESIGN.md#d2-one-batch-call-for-all-36-combinations), [D4](docs/DESIGN.md#d4-refresh-schedule-retries-and-quota-budget) |
+| Slow or failing model | Timeouts, typed errors, retry ladder with a daily cap, 503 + `Retry-After` instead of a stale price | [D8](docs/DESIGN.md#d8-behavior-when-no-price-is-available), [D9](docs/DESIGN.md#d9-a-defensive-model-client), [failure table](docs/DESIGN.md#3-failure-behavior) |
+| Descriptive errors | Every error is JSON `{"error": "..."}` with a clear message; internal details stay in the logs | [Responses](#get-apiv1pricing-responses) |
+| Clean, testable code | Small classes, dependencies passed in, 70 tests, RuboCop | [Tests](#running-tests) |
 
 ## 2. Architecture at a glance
 
@@ -33,15 +42,31 @@ flowchart LR
 - **Refresh path:** `rates:refresher` loop → `RefreshCoordinator` (slots, retries, lock) → `RateRefresher` (one attempt, validation) → `RateApiClient` (HTTP) → `RateStore`.
 - **Rate refresh and requests:** The rate of refreshing prices is fixed (360 total requests + up to a maximum of 600 retries). With this our rate refreshing is completely decoupled from the incoming request volumes. We can support more than the required 10000 requests, with 0 additional effort on the external Rate API. 
 
+## 3. Design
 
-## 3. Quick Start Guide
+Client requests are answered **only from Redis** and never wait for the pricing model. A separate refresher fetches all 36 prices in **one batch call every 4 minutes**, with up to two retries (15 s, then 120 s) and a daily retry cap. That's at most 960 model calls a day, whatever the traffic. Each price expires 5 minutes after it was requested from the model. If no valid price exists, clients get a `503` with `Retry-After` instead of a stale price. A Redis lock makes sure only one refresher calls the model, even with several running.
 
-Here is a list of common commands for building, running, and interacting with the Dockerized environment.
+- **[Design decisions](docs/DESIGN.md):** each problem, the options, the decision and its trade-offs (short).
+- **[Notes and thought process](docs/NOTES_AND_DESIGN.md):** the full investigation and thought process, including model measurements, alternatives and reasoning.
+
+## 4. Quick Start Guide
+
+### Try in 1 minute:
+```bash
+docker compose up -d --build
+
+# wait for the above to finish and run the below commands
+curl -s -w '\n' http://localhost:3000/health
+curl -s -w '\n' -H "Authorization: Bearer 52a6a629f59e8e4ab57e47386d223b9f6bc811962860e66c5bee6263542523ef" \
+  'http://localhost:3000/api/v1/pricing?period=Summer&hotel=FloatingPointResort&room=SingletonRoom'
+```
+
+Here is a more detailed list of common commands for building, running, and interacting with the Dockerized environment.
 
 ### Build & Run The Main Application
 
 - **Prerequisites:** Docker with Compose v2; ports 3000 and 8080 free.
-- **First start:** "Right after `up`, the refresher fills all 36 rates within a few seconds. Until then pricing returns 503. Check `/health` for `ok`."
+- **First start:** Right after `up`, the refresher fills all 36 rates within a few seconds. Until then pricing returns 503. Check `/health` for `ok`.
 
 ```bash
 
@@ -61,6 +86,8 @@ docker compose up -d --build
 | `GET` | `/up` | none | Liveness: the app has booted (for Docker and load balancers) |
 
 All responses are JSON. Errors always have the shape `{"error": "..."}`.
+
+#### Pricing API
 
 The main API endpoint providing rates is `/api/v1/pricing`.
 
@@ -159,7 +186,7 @@ curl -i http://localhost:3000/up
   - HTTP/1.1 200 OK - empty green HTML page when the app has booted
 
 
-## 3. Developer experience
+## 5. Developer experience
 
 ### Configuration
 
@@ -214,25 +241,18 @@ docker compose exec interview-dev ./bin/rails log:clear
 The image defaults to `RAILS_ENV=development`, which shows error details on purpose. Deploy with `RAILS_ENV=production` and a `SECRET_KEY_BASE`, take secrets from a secret store, and point load balancer checks at `/up`.
 
 
-## 4. Design
-
-Client requests are answered **only from Redis** and never wait for the pricing model. A separate refresher fetches all 36 prices in **one batch call every 4 minutes**, with up to two retries (15 s, then 120 s) and a daily retry cap. That's at most 960 model calls a day, whatever the traffic. Each price expires 5 minutes after it was requested from the model. If no valid price exists, clients get a `503` with `Retry-After` instead of a stale price. A Redis lock makes sure only one refresher calls the model, even with several running.
-
-- **[Design decisions](docs/DESIGN.md):** each problem, the options, the decision and its trade-offs (short).
-- **[Notes and thought process](docs/NOTES_AND_DESIGN.md):** the full investigation and thought process, including model measurements, alternatives and reasoning.
-
-
-## 5. Known limitations
+## 6. Known limitations
 
 - Redis is a single point of failure: without it, every pricing request gets 503. (Production: a replica or managed Redis.)
 - If all 3 attempts in a 4-minute slot fail, clients get 503 for about 2-3 minutes until the next slot.
 - The model's quota reset time zone is an assumption (`QUOTA_TIME_ZONE`).
 - `json` is pinned below 3: Rails 7.1 is not compatible with json 3. Remove the pin when upgrading Rails.
 - Docker and Logger timestamps are UTC, while the app's own times are JST.
-- A call we gave up on (timeout) isn't cancelled at the model and would likely still count against the quota."
+- A call we gave up on (timeout) isn't cancelled at the model and would likely still count against the quota.
+- SQLite/ActiveRecord came with the scaffold and are unused.
   
 
-## 6. Possible improvements with more time
+## 7. Possible improvements with more time
 
 - Usage analytics, then a hybrid refresh: refresh rarely requested combinations less often, without breaking the 5-minute rule.
 - A short in-memory fallback of the last valid prices for brief Redis outages.
@@ -243,7 +263,7 @@ Client requests are answered **only from Redis** and never wait for the pricing 
 For more details - [Notes and thought process](docs/NOTES_AND_DESIGN.md), Future improvements section
 
 
-## 7. Regarding AI usage
+## 8. Regarding AI usage
 
 I used an AI assistant (Claude) throughout, alongside Google and the official Rails and Redis documentation, as a pair programmer and reviewer. The direction, options and decisions were made by me, whereas AI evaluated the content, proposed additional options and challenged the plan. While I did also ask for code suggestions (especially setup conventions and language specific options) all code was directly reviewed, questioned, adapted and tested by me before it went in.
 
@@ -260,8 +280,8 @@ Actual tasks:
 
 - **Refresher coordination:**
 
-  The ointoverall design was decided early on. The implementation details (especially the retry ladder, the daily cap, lock lifetimes and loss handling) were worked out in an iterative manner with the help of AI.
-  For each raised case, the initial incorporation proposal from by AI was frequently over-engineered. So all the steps were re-evaluated and reworked for simpler versions from my side.
+  The overall design was decided early on. The implementation details (especially the retry ladder, the daily cap, lock lifetimes and loss handling) were worked out in an iterative manner with the help of AI.
+  For each raised case, the initial incorporation proposal by AI was frequently over-engineered. So all the steps were re-evaluated and reworked for simpler versions from my side.
 
 - **Final review and debugging:** After a part of the implementation was ready, AI helped setup test mocks, review and test the code and helped trace real issues, such as a trailing comma that sent requests without a body, and the json 3 / Rails 7.1 incompatibility pulled in by RuboCop.
 

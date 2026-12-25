@@ -1,7 +1,7 @@
 # Design: Dynamic Pricing Proxy
 
 This document records the main design decisions for the created services: the problems solved, options considered, what was chosen and the tradeoffs.
-More detailed notes, more option and the thought process behind them, see [NOTES_AND_DESIGN.md](./NOTES_AND_DESIGN.md).
+More detailed notes, more options and the thought process behind them, see [NOTES_AND_DESIGN.md](./NOTES_AND_DESIGN.md).
 
 ## 1. Created components
 
@@ -101,7 +101,7 @@ Findings and decisions on operations:
 
 - **Problem:** the model hangs, answers late, returns errors with HTTP 200, sends rates as numbers or strings, repeats combinations, and so on.
 - **Decision:**
-  - **Timeouts:** each request sets explcit limits: 2s to connect and to send, plus the attempt's read timeout (15s or 120s). Additionally, since `read_timeout`does not limit the whole reply, the request is wrapped by an outer `Timeout.timeout()` cap. This cap compeltely interrupts the request if it goes longer than the set limit, making sure we never break our lock limitations. The lock lasts `timeout + 10 s`, so it outlives the call. 
+  - **Timeouts:** each request sets explicit limits: 2s to connect and to send, plus the attempt's read timeout (15s or 120s). Additionally, since `read_timeout` does not limit the whole reply, the request is wrapped by an outer `Timeout.timeout()` cap. This cap completely interrupts the request if it goes longer than the set limit, making sure we never break our lock limitations. The lock lasts `timeout + 10 s`, so it outlives the call. 
   - **Typed errors:** Set explicit `Timeout`, `QuotaExceeded`, `Unauthorized`, `InvalidResponse`, all under one `RateApiClient::Error`.
   - **Validation:** the client checks the reply's shape (JSON with a `rates` list). The refresher checks every entry: a known combination, a positive whole-number price (`74600` or `"74600"`, never `12.5` or `"0x1A"`), and the first one wins on duplicates (the model does return the same combination twice, with different prices).
 - **Why:** every failure mode has a defined outcome and a test. Model error text is logged, never passed on to clients.
