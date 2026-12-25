@@ -374,11 +374,11 @@ Requirement: runs every 4 minutes and once on start, independent of web traffic,
 > A Redis lock allows only one attempt at a time, across all running instances.
 > Each pass of the loop makes one attempt. If it fails, the next pass tries again, up to 3 attempts per slot.
 > If the process is killed, the lock expires by itself and the remaining attempts continue, from the restarted process or another instance.
+> Redis has persistance enabled (Append Only File - AOF), so retry counters and even available rates can persist through a Redis crash/restart. 
 >
 > *The trade-off:*
 > - One more process to monitor, with no ready-made dashboard. We log every refresh and need an alert on rate age.
-> - If the refresher process is killed mid-refresh, Docker restarts it, and we need to wait for the next slot for a refresh.
-> - If the Redis instance dies, the Refresh limit would get lost without persistance. We accept this for the time being, as we would still  
+> - If the refresher process is killed mid-refresh, Docker restarts it and we continue from the same slot, as soon as the lock is able to be obtained.
 >
 > *When to reconsider:*
 > If we add more background jobs, such as analytics or the hybrid refresh, we move to Sidekiq.
@@ -418,6 +418,5 @@ To the consumers of our service:
 
 - Update the rate service and validations to support decimal rates if such a need arises.
 
-- Consider persisting Coordinator results (daily retry budgets used, running day's budget in case Redis fails).
-  This is also useful in case the Redis volume dies, and we loose the active daily retry count.
-  For such asituation an additional one-off command could be built, taking in the number of retries used, and using a method on the Refresh Coordinator to update the values.  
+- While Redis persistence is enabled, there is a chance that the docker instance Volume drops, still losing the active daily retry budgets used etc.
+  For such a situation an additional one-off command could be built, taking in the number of retries used, and using a method on the Refresh Coordinator to update the values.  

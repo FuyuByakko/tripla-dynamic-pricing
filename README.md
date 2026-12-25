@@ -1,69 +1,188 @@
-<div align="center">
-   <img src="/img/logo.svg?raw=true" width=600 style="background-color:white;">
-</div>
+# Dynamic Pricing Proxy
 
-# Backend Engineering Take-Home Assignment: Dynamic Pricing Proxy
+A Rails API that serves hotel room prices from an expensive pricing model, without ever serving a price older than 5 minutes and without exceeding the model's 1,000 calls per day, at 10,000+ client requests per day.
+Reference: https://github.com/umami-dev/interview/tree/main/dynamic-pricing
 
-Welcome to the Tripla backend engineering take-home assignment\! 🧑‍💻 This exercise is designed to simulate a real-world problem you might encounter as part of our team.
+## 1. The problem in one paragraph
 
-⚠️ **Before you begin**, please review the main [FAQ](/README.md#frequently-asked-questions). It contains important information, **including our specific guidelines on how to submit your solution.**
+Clients ask for the price of one room (`period`, `hotel`, `room`). Prices come from an expensive pricing model that allows **1,000 calls per day per token**, is sometimes slow or fails, and returns errors in several shapes (sometimes with HTTP 200).
 
-## The Challenge
+### Requirements
+- A price is never older than **5 minutes**, counted from when the model was asked.
+- At least **10,000 requests/day** with a **single model token** (1,000 calls/day).
+- The model can be slow, fail, or report errors with HTTP 200: clients still get clear, predictable answers.
 
-At Tripla, we use a dynamic pricing model for hotel rooms. Instead of static, unchanging rates, our model uses a real-time algorithm to adjust prices based on market demand and other data signals. This helps us maximize both revenue and occupancy.
-
-Our Data and AI team built a powerful model to handle this, but its inference process is computationally expensive to run. To make this product more cost-effective, we analyzed the model's output and found that a calculated room rate remains effective for up to 5 minutes.
-
-This insight presents a great optimization opportunity, and that's where you come in.
-
-## Your Mission
-
-Your mission is to build an efficient service that acts as an intermediary to our dynamic pricing model. This service will be responsible for providing rates to our users while respecting the operational constraints of the expensive model behind it.
-
-You will start with a Ruby on Rails application that is already integrated with our dynamic pricing model. However, the current implementation fetches a new rate for every single request. Your mission is to ensure this service handles the pricing models' constraints.
-
-## Core Requirements
-
-1. Review the pricing model's API and its constraints. The model's docker image and documentation are hosted on dockerhub:  [tripladev/rate-api](https://hub.docker.com/r/tripladev/rate-api).
-
-2. Ensure rate validity. A rate fetched from the pricing model is considered valid for 5 minutes. Your service must ensure that any rate it provides for a given set of parameters (`period`, `hotel`, `room`) is no older than this 5-minute window.
-
-3. Honor throughput requirements. Your solution must be able to handle at least 10,000 requests per day from our users while using a single API token.
-
-## How We'll Evaluate Your Work
-
-This isn't just about getting the right answer. We're excited to see how you approach the problem. Treat this as you would a production-ready feature.
-
-  * We'll be looking for clean, well-structured, and testable code. Feel free to add dependencies or refactor the existing scaffold as you see fit.
-  * How do you decide on your approach to meeting the performance and cost requirements? Documenting your thought process is a great way to share this.
-  * A reliable service anticipates failure. How does your service behave if the pricing model is slow, or returns an error? Providing descriptive error messages to the end-user is a key part of a robust API.
-  * We want to see how you work around constraints and navigate an existing codebase to deliver a solution.
+### Assumptions
+- Prices are whole numbers (`74600` or `"74600"`); anything else is rejected.
+- If the model returns the same combination twice, the first price is used.
+- The model's quota resets at midnight in `QUOTA_TIME_ZONE` (default: the app's zone, JST). The real reset time is still to be confirmed.
+- A call we gave up on (timeout) still counts against the model's quota.
 
 
-## Minimum Deliverables
+## 2. Architecture at a glance
 
-1.  A link to your Git repository containing the complete solution.
-2.  Clear instructions in the `README.md` on how to build, test, and run your service.
+```mermaid
+flowchart LR
+  C[Clients] -->|Bearer key| W["Web app<br/>/api/v1/pricing, /health"]
+  W -->|read only| R[("Redis<br/>rates, lock, counters")]
+  F["Refresher<br/>rake rates:refresher"] -->|write| R
+  F -->|"1 batch call (36) every 4 min"| M["Pricing model<br/>1,000 calls/day"]
+```
 
-We highly value seeing your thought process. A great submission will also include documentation (e.g., in the `README.md`) discussing the design choices you made. Consider outlining different approaches you considered, their potential tradeoffs, and a clear rationale for why you chose your final solution.
+- **Request path:** `PricingController` → `PricingService` → `RateStore` → 200, or 503 with `Retry-After`. It never calls the model.
+- **Refresh path:** `rates:refresher` loop → `RefreshCoordinator` (slots, retries, lock) → `RateRefresher` (one attempt, validation) → `RateApiClient` (HTTP) → `RateStore`.
+- **Rate refresh and requests:** The rate of refreshing prices is fixed (360 total requests + up to a maximum of 600 retries). With this our rate refreshing is completely decoupled from the incoming request volumes. We can support more than the required 10000 requests, with 0 additional effort on the external Rate API. 
 
-## Development Environment Setup
 
-The project scaffold is a minimal Ruby on Rails application with a `/api/v1/pricing` endpoint. While you're free to configure your environment as you wish, this repository is pre-configured for a Docker-based workflow that supports live reloading for your convenience.
-
-The provided `Dockerfile` builds a container with all necessary dependencies. Your local code is mounted directly into the container, so any changes you make on your machine will be reflected immediately. Your application will need to communicate with the external pricing model, which also runs in its own Docker container.
-
-## Quick Start Guide
+## 3. Quick Start Guide
 
 Here is a list of common commands for building, running, and interacting with the Dockerized environment.
 
+### Build & Run The Main Application
+
+- **Prerequisites:** Docker with Compose v2; ports 3000 and 8080 free.
+- **First start:** "Right after `up`, the refresher fills all 36 rates within a few seconds. Until then pricing returns 503. Check `/health` for `ok`."
+
 ```bash
 
-# --- 1. Build & Run The Main Application ---
 # Build and run the Docker compose
 docker compose up -d --build
 
-# --- 2. Run Tests ---
+```
+
+### Testing API work
+
+#### Available Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/pricing` | `Authorization: Bearer <api key>` | The current price for one room |
+| `GET` | `/health` | none | Rate availability and freshness: how many rates are valid, the oldest rate's age, retries used today |
+| `GET` | `/up` | none | Liveness: the app has booted (for Docker and load balancers) |
+
+All responses are JSON. Errors always have the shape `{"error": "..."}`.
+
+The main API endpoint providing rates is `/api/v1/pricing`.
+
+##### `GET /api/v1/pricing` parameters and header
+
+All three are required and must match one of the values exactly (case-sensitive).
+
+| Parameter | Valid values |
+|---|---|
+| `period` | `Summer`, `Autumn`, `Winter`, `Spring` |
+| `hotel` | `FloatingPointResort`, `GitawayHotel`, `RecursionRetreat` |
+| `room` | `SingletonRoom`, `BooleanTwin`, `RestfulKing` |
+
+Requests without a valid key get `401 {"error": "Missing or invalid API key"}`.
+
+**Review key:** `52a6a629f59e8e4ab57e47386d223b9f6bc811962860e66c5bee6263542523ef`
+This key exists only for local review of this assignment and is not used anywhere else.
+**Creating an API key:** To create your own key, see [D10](docs/DESIGN.md#d10-authentication-api-keys-stored-as-sha-256-digests).
+
+Example request:
+```bash
+# Send a sample request to the running service
+curl -H "Authorization: Bearer <your-key>" \
+  'http://localhost:3000/api/v1/pricing?period=Summer&hotel=FloatingPointResort&room=SingletonRoom'
+```
+
+##### `GET /api/v1/pricing` responses
+
+| Status | Body | Meaning |
+|---|---|---|
+| `200 OK` | `{"rate": 74600}` | The current price, an integer. Never older than 5 minutes. |
+| `400 Bad Request` | `{"error": "Missing required parameters: period, hotel, room"}` | At least one parameter is missing or empty. |
+| `400 Bad Request` | `{"error": "Invalid period. Must be one of: Summer, Autumn, Winter, Spring"}` | A value isn't in the list above (same for `hotel` and `room`). |
+| `401 Unauthorized` | `{"error": "Missing or invalid API key"}` | No `Authorization: Bearer` header, or an unknown key. Checked before the parameters. |
+| `503 Service Unavailable` | `{"error": "No current rate is available right now. Please retry shortly."}` | No valid price right now (the pricing model is failing or the rate store is unreachable). Comes with a `Retry-After: 20` header. |
+| `404 Not Found` | `{"status": 404, "error": "Not Found"}` | Unknown path (production; development shows debug details). |
+| `500 Internal Server Error` | `{"status": 500, "error": "Internal Server Error"}` | An unexpected bug. No details are exposed; the full error is in the logs, under the request id. |
+
+Every response includes an `X-Request-Id` header. Quote it when reporting a problem: it appears in every log line for that request.
+
+#### The refresher
+
+`docker compose up` also starts the `refresher` container (`./bin/rails rates:refresher`).
+A task that utilizes the Refresh Coordinator and Rate Refresher services to keep all prices within our valid limit.
+
+Usable commands:
+
+**Manual one-off refresh:**
+```bash
+docker compose exec interview-dev ./bin/rails runner 'p RateRefresher.new.call(timeout: 15)'
+```
+
+**See logs, restart, scaling:**
+```bash
+docker compose logs -f refresher             # see refresher logs (attempts, results)
+
+docker compose restart refresher             # needed after every code change: the loop doesn't reload code
+
+docker compose up -d --scale refresher=3     # Setup several refreshers: only a single process with the lock calls the external API
+```
+
+### Health Monitoring
+
+#### `GET /health` endpoint
+
+Meant for monitoring and alerts: are rates available, and how fresh are they.
+
+```bash
+# Send a sample request
+curl -s -w '\n' http://localhost:3000/health
+```
+
+**Status reply information**
+| Status | `status` field | Meaning |
+|---|---|---|
+| `200 OK` | `"ok"` | All 36 prices are valid. |
+| `200 OK` | `"degraded"` | Some prices are missing or expired; the refresher is behind. Requests for those return 503. |
+| `503 Service Unavailable` | `"down"`, `"error": "No rates available"` | No valid price at all: every pricing request currently gets 503. |
+| `503 Service Unavailable` | `"down"`, `"error": "Rate store unavailable"` | Redis is unreachable. |
+
+**Response Example**: `{"status":"ok","valid_rates_count":36,"expected_rates_count":36,"oldest_rate_age_seconds":169.1,"retries_used_today":9}`
+
+`/health` exposes only counts and ages, never prices. Alert on `degraded` lasting more than 5 minutes, or on any 503.
+
+#### `GET /up` endpoint
+
+`200` when the app has booted, `500` if it failed to boot.
+Meant for load balancers to evaluate whether the service is up or not.
+
+```bash
+# Send a sample request
+curl -i http://localhost:3000/up
+```
+**Response Example:**
+
+  - HTTP/1.1 200 OK - empty green HTML page when the app has booted
+
+
+## 3. Developer experience
+
+### Configuration
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `RATE_API_URL` | yes | External Rate API base URL |
+| `RATE_API_TOKEN` | yes | External Rate API token (a secret store in production) |
+| `REDIS_URL` | yes | Redis connection |
+| `API_KEY_DIGESTS` | yes | Comma-separated SHA-256 digests of accepted client API keys |
+| `QUOTA_TIME_ZONE` | no | Time zone of the model's daily quota reset (default: app zone, JST) |
+| `RAILS_LOG_LEVEL` | no | Log level in production (default: `info`) |
+| `RAILS_LOG_TO_STDOUT` | no | Development: also log to STDOUT (set for the refresher container) |
+| `RAILS_MAX_THREADS` | no | Puma threads and Redis pool size (default: 5) |
+| `TEST_REDIS_URL` | no | Redis for tests (default: `redis://redis:6379/15`) |
+| `RAILS_ENV` / `SECRET_KEY_BASE` | production | See Production Deployment |
+
+### Running tests
+
+Tests need the stack running (`docker compose up -d`). They use Redis DB 15, so the app's data is untouched, and the model is never called: every HTTP call is stubbed with WebMock.
+
+~70 tests available. Classes are small and take their dependencies as arguments, so each is tested on its own.
+
+```bash
 # Run the full test suite
 docker compose exec interview-dev ./bin/rails test
 
@@ -71,47 +190,79 @@ docker compose exec interview-dev ./bin/rails test
 docker compose exec interview-dev ./bin/rails test test/controllers/pricing_controller_test.rb
 
 # Run a specific test by name
-docker compose exec interview-dev ./bin/rails test test/controllers/pricing_controller_test.rb -n test_should_get_pricing_with_all_parameters
+docker compose exec interview-dev ./bin/rails test test/controllers/pricing_controller_test.rb -n "/stored_rate_with_all_parameters/"
 ```
 
-### Testing API work
-
-All `/api/v1` endpoints require an API key, sent as a Bearer token.
-Requests without a valid key get `401 {"error": "Missing or invalid API key"}`.
-
-**Review key:** `52a6a629f59e8e4ab57e47386d223b9f6bc811962860e66c5bee6263542523ef`
-This key exists only for local review of this assignment and is not used anywhere else.
+### Running linter
 
 ```bash
-# --- Test The Endpoint ---
-# Send a sample request to your running service
-curl -H "Authorization: Bearer <your-key>" \
-  'http://localhost:3000/api/v1/pricing?period=Summer&hotel=FloatingPointResort&room=SingletonRoom'
+# Run the linter
+docker compose exec interview-dev bundle exec rubocop
+
+# Run the linter and attempt autofix
+docker compose exec interview-dev bundle exec rubocop -a
 ```
 
-## Design
-
-### Authentication
-
-**How keys are stored:** the app never stores keys, only their SHA-256 hashes, in the
-`API_KEY_DIGESTS` environment variable (comma separated, see `docker-compose.yml`).
-Several hashes can be active at once, so a key can be replaced without downtime.
-In production, a secrets manager would provide `API_KEY_DIGESTS`.
-
-To create a new key and its hash:
-
+### Full Reset
 ```bash
-KEY=$(openssl rand -hex 32)
-printf %s "$KEY" | sha256sum   # use the 64 characters, without the trailing " -"
+docker compose down          # stop; the Redis volume (retry counter) is kept
+docker compose down -v       # also delete Redis data: rates and today's retry counter
+docker compose exec interview-dev ./bin/rails log:clear
 ```
 
-### Redis
+### Production Deployment
+The image defaults to `RAILS_ENV=development`, which shows error details on purpose. Deploy with `RAILS_ENV=production` and a `SECRET_KEY_BASE`, take secrets from a secret store, and point load balancer checks at `/up`.
 
-We decided to use Redis as the caching service.
-As part of the setup, we are creating a connection pool. As per our assumption as to the request distribution (see NOTES_AND_DESIGN.md -> Cache Refresh Strategy -> Assumption), we could reach ~75 requests a minute, so a single connection could be fast enough. But if Redis hangs, requests queue behind each other and every user waits longer. With a pool, each request waits at most 1 second (our set timeout + redic-rb's automatic reconnect) for its 503.
 
-We also use the redis gem (client) directly, instead of `Rails.cache` with `:redis_cache_store`. Main reasons being:
+## 4. Design
 
-- `Rails.cache` hides Redis errors by default. A fail returns `nil`, looking exactly like a cache miss.
-- The scheduled refresher we have planned needs to set a lock (`SET NX`), which is not a cache operation. This means we woudl require the raw Redis client either way.
-- `Rails.cache` converts to a relative `expires_in` from the insert time, whereas we are aiming at setting "request time + 5 minutes" directly.
+Client requests are answered **only from Redis** and never wait for the pricing model. A separate refresher fetches all 36 prices in **one batch call every 4 minutes**, with up to two retries (15 s, then 120 s) and a daily retry cap. That's at most 960 model calls a day, whatever the traffic. Each price expires 5 minutes after it was requested from the model. If no valid price exists, clients get a `503` with `Retry-After` instead of a stale price. A Redis lock makes sure only one refresher calls the model, even with several running.
+
+- **[Design decisions](docs/DESIGN.md):** each problem, the options, the decision and its trade-offs (short).
+- **[Notes and thought process](docs/NOTES_AND_DESIGN.md):** the full investigation and thought process, including model measurements, alternatives and reasoning.
+
+
+## 5. Known limitations
+
+- Redis is a single point of failure: without it, every pricing request gets 503. (Production: a replica or managed Redis.)
+- If all 3 attempts in a 4-minute slot fail, clients get 503 for about 2-3 minutes until the next slot.
+- The model's quota reset time zone is an assumption (`QUOTA_TIME_ZONE`).
+- `json` is pinned below 3: Rails 7.1 is not compatible with json 3. Remove the pin when upgrading Rails.
+- Docker and Logger timestamps are UTC, while the app's own times are JST.
+- A call we gave up on (timeout) isn't cancelled at the model and would likely still count against the quota."
+  
+
+## 6. Possible improvements with more time
+
+- Usage analytics, then a hybrid refresh: refresh rarely requested combinations less often, without breaking the 5-minute rule.
+- A short in-memory fallback of the last valid prices for brief Redis outages.
+- Per-client API keys (revocation, per-client rate limits) and request rate limiting.
+- Pure JSON logs (lograge), an error tracker, metrics export and alerts.
+- A command to set the retries used today by hand, after a Redis data loss.
+
+For more details - [Notes and thought process](docs/NOTES_AND_DESIGN.md), Future improvements section
+
+
+## 7. Regarding AI usage
+
+I used an AI assistant (Claude) throughout, alongside Google and the official Rails and Redis documentation, as a pair programmer and reviewer. The direction, options and decisions were made by me, whereas AI evaluated the content, proposed additional options and challenged the plan. While I did also ask for code suggestions (especially setup conventions and language specific options) all code was directly reviewed, questioned, adapted and tested by me before it went in.
+
+Actual tasks:
+- **Investigation first and Documentation:**
+  
+  I explored the pricing model myself (latency, failure rate, error shapes, batch behaviour, duplicates) and wrote my analysis and options. Those notes are kept as written in `docs/NOTES_AND_DESIGN.md`. AI was brought in at a later stage, to help evaluate the approach and considerations, challenge some assumptions and finally - help condense my detailed notes into the shorter `DESIGN.md` document.
+
+- **Design review:** I used AI to review and challenge my plan: feasibility, quota math and missed failure cases. The logic and decisions (for example do on demand requests, retry budget setting etc) were iteratively processed, narrowed down and finalised.
+
+- **Ruby and Rails refresher:** 
+
+  I hadn't built a Rails app from scratch in a while, so I used AI to confirm conventions and syntax, method options as well as Test setups and Minitest and WebMock patterns.
+
+- **Refresher coordination:**
+
+  The ointoverall design was decided early on. The implementation details (especially the retry ladder, the daily cap, lock lifetimes and loss handling) were worked out in an iterative manner with the help of AI.
+  For each raised case, the initial incorporation proposal from by AI was frequently over-engineered. So all the steps were re-evaluated and reworked for simpler versions from my side.
+
+- **Final review and debugging:** After a part of the implementation was ready, AI helped setup test mocks, review and test the code and helped trace real issues, such as a trailing comma that sent requests without a body, and the json 3 / Rails 7.1 incompatibility pulled in by RuboCop.
+
+All 70 tests and the linter pass, and every behaviour described in this README was checked against the running app.
