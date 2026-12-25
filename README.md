@@ -1,5 +1,7 @@
 # Dynamic Pricing Proxy
 
+[![CI](https://github.com/FuyuByakko/tripla-dynamic-pricing/actions/workflows/ci.yml/badge.svg)](https://github.com/FuyuByakko/tripla-dynamic-pricing/actions/workflows/ci.yml)
+
 A Rails API that serves hotel room prices from an expensive pricing model, without ever serving a price older than 5 minutes and without exceeding the model's 1,000 calls per day, at 10,000+ client requests per day.
 Reference: https://github.com/umami-dev/interview/tree/main/dynamic-pricing
 
