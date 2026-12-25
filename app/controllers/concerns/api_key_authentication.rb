@@ -1,5 +1,5 @@
 # Requires clients to send `Authorization: Bearer <api key>`.
-# All controllers should validate the API key before any further information is revealed (for ex. allowed params
+# All controllers should validate the API key before any further information is revealed (for ex. allowed params)
 #
 # We keep only SHA-256 digests of accepted keys (API_KEY_DIGESTS),
 # so the keys themselves never appear in config, env files or logs.

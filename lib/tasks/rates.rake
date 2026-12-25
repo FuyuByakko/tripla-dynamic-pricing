@@ -1,12 +1,12 @@
 namespace :rates do
-  desc "Run the RefreshCoordinator to rates fresh until stopped (runs in a separate container)"
+  desc "Run the RefreshCoordinator to keep rates fresh until stopped (runs in a separate container)"
   task refresher: :environment do
     # Stop right away with a clear message if the Rate API settings are missing.
     missing = %w[RATE_API_URL RATE_API_TOKEN].select { |name| ENV[name].blank? }
     abort "Missing environment variables: #{missing.join(', ')}" if missing.any?
 
     # Coordinator tries a window every tick_window seconds.
-    # The shorter, the sooner a retry starts retry starts about 2 seconds after a failure.
+    # The shorter the value - the sooner a retry starts (vurrently about 2 seconds) after a failure.
     # However, the lock/status check frequency also increases.
     tick_window = 2
     # In case of an unexpected error(like Redis being down temporarily) wait for longer.

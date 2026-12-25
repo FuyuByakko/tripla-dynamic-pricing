@@ -27,10 +27,10 @@ RUN apk add --no-cache \
 COPY Gemfile Gemfile.lock /rails/
 RUN bundle install --gemfile=/rails/Gemfile
 
+EXPOSE 3000
+
 # Start the server by default, this can be overwritten at runtime
 # A crash or a PC restart can leave tmp/pids/server.pid behind in the mounted folder.
 # This stops Rails from starting the server (Error: "A server is already running").
 # `exec` makes the server the main process, so `docker stop` reaches it directly.
-
-EXPOSE 3000
 CMD ["sh", "-c", "rm -f tmp/pids/server.pid && ./bin/rails db:prepare && exec ./bin/rails server -b 0.0.0.0"]

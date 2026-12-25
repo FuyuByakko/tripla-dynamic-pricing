@@ -8,6 +8,7 @@ x-app-environment: &app-environment
   # Can be set separately as needed. Shared in application config.
   # QUOTA_TIME_ZONE: UTC
   REDIS_URL: redis://redis:6379/0
+  TEST_REDIS_URL: redis://redis:6379/15
   # SHA-256 digest of the demo API key (see README).
   API_KEY_DIGESTS: 2fd20168201b7417fab9e47cd2089a0a2305eae9ec20fd24bd93f9cdd38e8ba8
 
@@ -25,10 +26,10 @@ x-app: &app
 services:
   # We do not allow access to redis from outside of docker.
   # While rates are only required for 5 minutes, so would be fine without persistence,
-  # Loosing the retry budget and slot progress we also keep in Redis, would pose an issue for daily refreshes.
+  # Losing the retry budget and slot progress we also keep in Redis, would pose an issue for daily refreshes.
   redis:
     image: redis:7.4-alpine
-    # Persist data, losing at most ~1s of writes. Persisted rates would expire even upon retrieval.
+    # Persist data, losing at most ~1s of writes. Restored rates still expire at their original time.
     command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - redis-data:/data

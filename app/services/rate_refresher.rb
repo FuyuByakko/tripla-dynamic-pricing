@@ -1,11 +1,11 @@
 # Makes a service that is responsible to make a single refresh attempt.
 # Batch call all combinations in a single request and store every valid rate.
 #
-# The frequency of theruns will be coordinated by a separate service - RefreshCoordinator
+# The frequency of the runs will be coordinated by a separate service - RefreshCoordinator
 class RateRefresher
   # Setup the available statuses of a refresh
   STATUSES = [
-    :success,        # all combination were successfully obtained and stored
+    :success,        # all combinations were successfully obtained and stored
     :partial,        # some entries were missing or invalid (only valid ones were stored)
     :failed,         # timeout, error reply or unusable body
     :quota_exceeded, # external rate API refused the call due to Token usage - considered not retryable today
@@ -65,9 +65,9 @@ class RateRefresher
 
   private
 
-  # Validate the rate list we obtained fro the external rate API
+  # Validate the rate list we obtained from the external rate API
   # Only keep rates that have the correct keys and a parseable positive rate as an integer number.
-  # The API can process duplciate entries, so we keep only a single (first entry) in such a case.
+  # The API can process duplicate entries, so we keep only a single (first entry) in such a case.
   def validate_rates(rate_list, combinations)
     requested_combinations = combinations.to_set
 

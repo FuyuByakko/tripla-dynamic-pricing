@@ -28,10 +28,9 @@ class RateApiClient
     req_headers = { "token" => ENV.fetch("RATE_API_TOKEN") }
     req_body = { attributes: combinations }.to_json
 
-    # Read_timeout does completely not block a slow reply (receiving small portions)
+    # read_timeout limits each read but does not completely block a slow reply (receiving small portions)
     # https://www.rubydoc.info/stdlib/net/Net%2FHTTP:read_timeout
-    # Set an outer timeout (Timeout.timeout) that would cap the whole call,
-    # interrupting the running code.
+    # Set an outer timeout (Timeout.timeout) that caps the whole call, interrupting the running code.
     # We do not set explicit locks here, and HTTParty recreates a new connection on each call,
     # so even on a timeout trigger, we do not run the risk of reusing anything.
 
@@ -65,7 +64,7 @@ class RateApiClient
     raise Unauthorized, "External pricing API token rejected - #{error_message(response)} (#{response.code})" if response.code.in?([ 401, 403 ])
     # - API Token use exceeded
     raise QuotaExceeded, error_message(response) if response.code == 429
-    # - Other known/unknow errors (intermittent issue, internal error as per examples in docs)
+    # - Other known/unknown errors (intermittent issue, internal error as per examples in docs)
     raise Error, "External pricing API returned #{response.code}: #{error_message(response)}" unless response.success?
 
     # A 2xx reply is NOT guaranteed to be safe: the external pricing API can report errors with a 200

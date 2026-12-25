@@ -6,21 +6,19 @@
 #
 # Refreshes are attempted every 4 minutes (aka we split time into 4-minute slots).
 # In each slot:
-#   * at most 3 attempts are possibe:
+#   * at most 3 attempts are possible:
 #       - first actual refresh attempt - 15s timeout
 #       - second attempt (first retry) - 15s timeout
-#       - third attempt (second retry) - 120stimeout, covering for a slow API response
+#       - third attempt (second retry) - 120s timeout, covering for a slow API response
 #   * only one attempt runs at a time (Redis lock)
-# Retries are capped at 600 TOTAL per day. Reset at midnight per JST.
+# Retries are capped at 600 TOTAL per day. Reset at midnight in QUOTA_TIME_ZONE (default: JST).
 #
-# All progress lives in Redis, so a crashed or restarted Coordinator process carries with the attempts left
+# All progress lives in Redis, so a crashed or restarted Coordinator process carries on with the attempts left
 class RefreshCoordinator
   # Setup refresh Interval and daily retry limit
   INTERVAL = 4.minutes.to_i
-  DAILY_RETRY_LIMIT = 600 # 1000 API request limit - 360 regular refreshes (every 4 minutes) = 640 (narrowed dow to 600)
-  # We set the server time in JST.
-  # If Rate API qota resets on a different timeline, we can set the value in the environment.
-  QUOTA_TIME_ZONE=Rails.configuration.x.quota_time_zone
+  DAILY_RETRY_LIMIT = 600 # 1000 API request limit - 360 regular refreshes (every 4 minutes) = 640 (narrowed down to 600)
+
   # Set the number of retries, and the allowed timeout for each
   # In our case - 3 calls at most, the last one is long (cover the longest response from the API we measured).
   ATTEMPT_TIMEOUTS = [ 15, 15, 120 ].freeze
@@ -30,7 +28,7 @@ class RefreshCoordinator
 
   # Set default lock timeouts
   # Short lock to decide the next action (check attempts, retry budget, state etc)
-  # A crash during this period will delay the next attemp/retry by this time.
+  # A crash during this period will delay the next attempt/retry by this time.
   DECIDING_LOCK_SECONDS = 15
 
   # Set the timeout margin to make sure the lock covers the actual API call, data save to Redis etc.
@@ -39,7 +37,7 @@ class RefreshCoordinator
 
   # Simple LUA script to release the lock. A regular DEL would delete the active lock regardless.
   # So a parallel process could affect it.
-  # This only allows the delete if the caller owns the lock (has the correct token)Deletes the lock only if we still own it.
+  # This only allows the delete if the caller owns the lock (has the correct token)
   # Reference: https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/#correct-implementation-with-a-single-instance
   RELEASE_LOCK_SCRIPT = <<~LUA.freeze
     if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -69,11 +67,11 @@ class RefreshCoordinator
     token = SecureRandom.uuid
 
     # Attempt to set a lock (if the key does not exist)
-    # If a differenct process already has a lock on the current refresh time slot - do nothing
+    # If a different process already has a lock on the current refresh time slot - do nothing
     # If an attempt to refresh is needed, the lock is extended
     return :busy unless @redis.set(LOCK_KEY, token, nx: true, ex: DECIDING_LOCK_SECONDS)
 
-    # Get the unique value for the curent refresh window
+    # Get the unique value for the current refresh window
     # in our case the number of the current 4 minute window based on unixtime.
     time_slot = now.to_i / INTERVAL
     begin
@@ -127,7 +125,7 @@ class RefreshCoordinator
 
   def slot_key(slot, name) = "rates:refresh:slot:#{slot}:#{name}"
 
-  # Set "done" as the slot status and ad a reason for reference. Keep record for a few refresh windows
+  # Set "done" as the slot status and add a reason for reference. Keep record for a few refresh windows
   def complete_slot(slot, reason)
     @redis.set(slot_key(slot, "done"), reason, ex: INTERVAL * 2)
 
@@ -174,8 +172,10 @@ class RefreshCoordinator
   def retries_key = "rates:refresh:retries:#{quota_date.iso8601}"
 
   # The retry budget's "day" reset should be matching the rate APi's time.
-  # Default to the system time in JST, but allow to set explcit timezone through environment variables
+  # Default to the system time in JST, but allow to set explicit timezone through environment variables
   def quota_date
+    # We set the server time in JST.
+    # If Rate API qota resets on a different timeline, we can set the QUOTA_TIME_ZONE value in the environment.
     Time.current.in_time_zone(Rails.configuration.x.quota_time_zone).to_date
   end
 end

@@ -1,4 +1,4 @@
-# Setup a logger library (as a simple start for gathering data for future analytics
+# Setup a logger library (as a simple start for gathering data for future analytics)
 #
 # Writes one JSON object per log line, e.g.
 #   {"event":"pricing.lookup","request_id":"7f3c...","period":"Summer",...,"outcome":"hit"}

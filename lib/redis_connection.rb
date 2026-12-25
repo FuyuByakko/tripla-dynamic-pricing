@@ -5,7 +5,7 @@
 # As recommended by: https://github.com/redis/redis-rb#connection-pooling-and-thread-safety
 # The wrapper behaves like a normal Redis client (redis.get, redis.set, ...).
 module RedisConnection
-  TIMEOUT_SECONDS = 0.5 # averaga reply is under a milisecond, so 0.5s is several magnitudes larger
+  TIMEOUT_SECONDS = 0.5 # average reply is under a millisecond, so 0.5s is several magnitudes larger
   # The actual delay would be double (~1s) as Redis rb reconnects once automatically
 
   def self.client
